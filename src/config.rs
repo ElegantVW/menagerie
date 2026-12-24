@@ -85,6 +85,12 @@ pub struct ModelEntry {
     pub kind: ModelKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mmproj: Option<String>,
+    /// Companion models an image denoiser needs (e.g. qwen-image text encoder).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub llm: Option<String>,
+    /// Companion VAE for image models (registry name, or path relative to models dir).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vae: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -138,6 +144,7 @@ pub fn migrate_slots(reg: &mut Registry) {
     let heretic = pick_model(reg, &["qwen3-0.6b-heretic", "0.6b-heretic"]);
     let vl = pick_model(reg, &["qwen2.5-vl-7b", "vl-7b"]);
     let turbo = pick_model(reg, &["sd_turbo-f16", "sd_turbo"]);
+    let image = pick_image(reg);
     if let Some(pixie) = reg.apps.get_mut("pixie") {
         if pixie.slots.is_empty() {
             pixie.slots.insert("chat".into(), pixie.model.clone());
@@ -147,6 +154,9 @@ pub fn migrate_slots(reg: &mut Registry) {
             if let Some(v) = vl {
                 pixie.slots.insert("vision".into(), v);
             }
+        }
+        if let Some(img) = image {
+            pixie.slots.entry("image".into()).or_insert(img);
         }
     }
     if let Some(kur) = reg.apps.get_mut("kur") {
@@ -170,6 +180,39 @@ pub fn migrate_slots(reg: &mut Registry) {
             imp.backend = "cpu".into();
         }
     }
+    // Every other tenant speaks through its main model; give it an llm slot
+    // so function bindings are visible and settable house-wide.
+    let seeded: Vec<(String, String)> = reg
+        .apps
+        .iter()
+        .filter(|(k, e)| k.as_str() != "pixie" && e.slots.is_empty())
+        .map(|(k, e)| (k.clone(), e.model.clone()))
+        .collect();
+    for (k, m) in seeded {
+        if let Some(e) = reg.apps.get_mut(&k) {
+            e.slots.insert("llm".into(), m);
+        }
+    }
+}
+
+/// First registered image model usable as a denoiser (no text encoders).
+fn pick_image(reg: &Registry) -> Option<String> {
+    let preferred = ["qwen-image", "turbo", "sd", "flux", "pony"];
+    let mut cands: Vec<String> = reg
+        .models
+        .iter()
+        .filter(|(n, m)| {
+            m.kind == ModelKind::Image && !n.to_lowercase().contains("text-encoder")
+        })
+        .map(|(n, _)| n.clone())
+        .collect();
+    cands.sort();
+    for want in preferred {
+        if let Some(hit) = cands.iter().find(|n| n.to_lowercase().contains(want)) {
+            return Some(hit.clone());
+        }
+    }
+    cands.into_iter().next()
 }
 
 impl Registry {
@@ -275,6 +318,8 @@ mod tests {
                 vram_gb: Some(1.5),
                 kind: ModelKind::Llm,
                 mmproj: None,
+                llm: None,
+                vae: None,
             },
         );
         let mut apps = BTreeMap::new();
@@ -393,6 +438,8 @@ mod tests {
                 vram_gb: None,
                 kind: ModelKind::Llm,
                 mmproj: None,
+                llm: None,
+                vae: None,
             },
         );
         r.apps.insert(
@@ -421,6 +468,65 @@ mod tests {
         assert_eq!(
             got.apps["pixie"].slots.get("chat").map(String::as_str),
             Some("m")
+        );
+    }
+
+    #[test]
+    fn image_companions_survive_save() {
+        let mut r = sample();
+        r.models.insert(
+            "denoiser".into(),
+            ModelEntry {
+                path: "/x/d.gguf".into(),
+                size: 1,
+                vram_gb: None,
+                kind: ModelKind::Image,
+                mmproj: None,
+                llm: Some("encoder".into()),
+                vae: Some("vae/x.safetensors".into()),
+            },
+        );
+        let dir = tempfile();
+        let p = dir.join("menagerie.json");
+        save(&p, &r).unwrap();
+        let got = load(&p).unwrap();
+        assert_eq!(got.models["denoiser"].llm.as_deref(), Some("encoder"));
+        assert_eq!(got.models["denoiser"].vae.as_deref(), Some("vae/x.safetensors"));
+    }
+
+    #[test]
+    fn pixie_gets_an_image_slot() {
+        let mut r = sample();
+        r.models.insert(
+            "qwen-image-x".into(),
+            ModelEntry {
+                path: "/x/q.gguf".into(),
+                size: 1,
+                vram_gb: None,
+                kind: ModelKind::Image,
+                mmproj: None,
+                llm: Some("enc".into()),
+                vae: None,
+            },
+        );
+        r.apps.insert(
+            "pixie".into(),
+            AppEntry {
+                model: "m".into(),
+                port: 8080,
+                ctx: 8192,
+                alias: "pixie".into(),
+                backend: "gpu".into(),
+                seed: None,
+                slots: BTreeMap::new(),
+                ngl: None,
+                extra: None,
+            },
+        );
+        migrate_slots(&mut r);
+        assert_eq!(
+            r.apps["pixie"].slots.get("image").map(String::as_str),
+            Some("qwen-image-x")
         );
     }
 

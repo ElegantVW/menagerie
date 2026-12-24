@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Companion fields stay put: `llm`/`vae` are typed model fields now, so every registry write (`set`, `backend`, `budget`, `models add`) keeps a qwen-image denoiser's text encoder and VAE instead of silently dropping them and breaking `/wish` with "no text encoder registered".
+- `menagerie models field <name> <llm|vae|mmproj> <value>` sets a companion (registry name, or path — models-dir-relative is fine for VAEs); an empty value clears it.
+- Every tenant speaks through named slots now: migration seeds an `llm` slot for any app without one (magpie joins the list) and an `image` slot for pixie from the first usable generator, so all functions are visible in `slots <app>` and settable from the TUI's `f` picker.
 - `set` kind-guards slots: chat/code/llm take llm models, vision takes vision, image takes image, voice takes tts; the active mouth must be a llama brain. A TTS can no longer land in a chat slot.
 - `slots <app>` prints each slot's model kind next to the active mark.
 - TUI: every app now shows its function slots under its row, `f` picks a model per function (kind-filtered), and `m` (active model) only offers llama brains. pixie-auto joined the tenant list.

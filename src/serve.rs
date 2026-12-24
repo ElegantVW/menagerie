@@ -497,6 +497,8 @@ mod tests {
                 vram_gb: Some(6.0),
                 kind: ModelKind::Image,
                 mmproj: None,
+                llm: None,
+                vae: None,
             },
         );
         let mut apps = BTreeMap::new();

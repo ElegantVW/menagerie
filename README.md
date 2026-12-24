@@ -27,9 +27,10 @@ menagerie status all
 menagerie stop pixie
 menagerie set pixie code <model>
 menagerie slots pixie
+menagerie models field <model> llm|vae|mmproj <value>
 ```
 
-Models have a `kind` (`llm` / `vision` / `image` / `tts`). `ensure` will not spawn llama-server for image or tts. Vision mouths pass `--mmproj`; missing projector fails loud. One GPU tenant: hop parks the resident mouth first.
+Every tenant speaks through named function slots (`chat`/`code`/`vision`/`image` for pixie, `llm`/`image` for imp, `llm` for kur and magpie); migration seeds them and `slots <app>` shows what each one eats. Models have a `kind` (`llm` / `vision` / `image` / `tts`). `ensure` will not spawn llama-server for image or tts. Image denoisers that need companions (qwen-image) carry `llm`/`vae` fields — set them with `models field`; they survive every registry write. Vision mouths pass `--mmproj`; missing projector fails loud. One GPU tenant: hop parks the resident mouth first.
 
 ## Laws
 

@@ -78,6 +78,8 @@ enum Cmd {
 enum ModelsCmd {
     Add { path: PathBuf },
     Rm { name: String },
+    /// Set a companion field on a model (llm | vae | mmproj). Empty value clears.
+    Field { name: String, key: String, value: String },
 }
 
 fn main() {
@@ -185,6 +187,9 @@ fn run() -> Result<()> {
         Some(Cmd::Models {
             sub: Some(ModelsCmd::Rm { name }),
         }) => rm_model(&name)?,
+        Some(Cmd::Models {
+            sub: Some(ModelsCmd::Field { name, key, value }),
+        }) => set_model_field(&name, &key, &value)?,
         Some(Cmd::Budget { n: None }) => {
             let reg = load()?;
             println!("{} GB", reg.ram_budget_gb);
@@ -322,6 +327,8 @@ fn add_model(path: PathBuf) -> Result<()> {
             vram_gb: Some((size as f64 / 1_073_741_824.0) * 1.6),
             kind,
             mmproj: None,
+            llm: None,
+            vae: None,
         },
     );
     config::save(&Registry::default_path(), &reg)?;
@@ -352,6 +359,50 @@ fn rm_model(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Companion keys on a model entry (survive every registry write now).
+fn set_model_field(name: &str, key: &str, value: &str) -> Result<()> {
+    let key = key.to_lowercase();
+    if !matches!(key.as_str(), "llm" | "vae" | "mmproj") {
+        bail!("unknown field '{key}' — I know llm, vae, mmproj");
+    }
+    let mut reg = load()?;
+    // Value must be a registered model name or a file on disk (models dir
+    // is fine for relative VAE paths).
+    let known = reg.models.contains_key(value);
+    let on_disk = {
+        let p = std::path::PathBuf::from(value);
+        p.is_absolute() && p.is_file()
+    };
+    let rel = !std::path::Path::new(value).is_absolute();
+    if !known && !on_disk && !rel {
+        bail!("'{value}' is not a registered model and not an absolute file path");
+    }
+    let entry = reg
+        .models
+        .get_mut(name)
+        .ok_or_else(|| anyhow::anyhow!("unknown model '{name}' (see `menagerie models`)"))?;
+    if value.is_empty() {
+        let slot = match key.as_str() {
+            "llm" => &mut entry.llm,
+            "vae" => &mut entry.vae,
+            _ => &mut entry.mmproj,
+        };
+        *slot = None;
+        config::save(&Registry::default_path(), &reg)?;
+        println!("menagerie [{name}] {key} cleared");
+        return Ok(());
+    }
+    let slot = match key.as_str() {
+        "llm" => &mut entry.llm,
+        "vae" => &mut entry.vae,
+        _ => &mut entry.mmproj,
+    };
+    *slot = Some(value.to_string());
+    config::save(&Registry::default_path(), &reg)?;
+    println!("menagerie [{name}] {key} → {value}");
+    Ok(())
+}
+
 fn bare_tui() -> Result<()> {
     let home = paths::home();
     for p in [
@@ -369,10 +420,11 @@ fn bare_tui() -> Result<()> {
   menagerie ensure <app>     summon an app's model if not healthy
   menagerie start|stop|restart|status|chat|logs|path <app>
   menagerie set <app> <model>           active llama mouth
-  menagerie set <app> <slot> <model>    pixie chat|code|vision · imp llm|image · kur llm
+  menagerie set <app> <slot> <model>    pixie chat|code|vision|image · imp llm|image · kur llm
   menagerie slots <app>
   menagerie ensure <app> [--slot NAME]
   menagerie models [add <path>] [rm <name>]
+  menagerie models field <name> <llm|vae|mmproj> [value]   companion models; empty clears
   menagerie budget [N]         RAM budget for loaded models (GB)
   menagerie backend <app> [cpu|gpu]
 
