@@ -159,7 +159,12 @@ fn run() -> Result<()> {
             } else {
                 for (slot, model) in &e.slots {
                     let mark = if *model == e.model { "*" } else { " " };
-                    println!("{name}\t{slot}\t{model}\t{mark}");
+                    let kind = reg
+                        .models
+                        .get(model)
+                        .map(|m| m.kind.as_str())
+                        .unwrap_or("-");
+                    println!("{name}\t{slot}\t{model}\t{kind}\t{mark}");
                 }
             }
         }
@@ -221,6 +226,17 @@ fn load() -> Result<Registry> {
     config::load(&Registry::default_path())
 }
 
+/// What kind of model each named function slot accepts. Unknown slots take anything.
+fn slot_kind(slot: &str) -> Option<config::ModelKind> {
+    match slot {
+        "voice" => Some(config::ModelKind::Tts),
+        "image" => Some(config::ModelKind::Image),
+        "vision" => Some(config::ModelKind::Vision),
+        "chat" | "code" | "llm" => Some(config::ModelKind::Llm),
+        _ => None,
+    }
+}
+
 fn bind_slot(app: &str, slot: &str, model: Option<&str>) -> Result<()> {
     let mut reg = load()?;
     let key = {
@@ -241,6 +257,21 @@ fn bind_slot(app: &str, slot: &str, model: Option<&str>) -> Result<()> {
         bail!("unknown model '{model}' (see `menagerie models`)");
     }
     let kind = reg.models[&model].kind;
+    if slot == "active" && !kind.is_llama() {
+        bail!(
+            "the active mouth must be an llm or vision model, '{model}' is {}",
+            kind.as_str()
+        );
+    }
+    if let Some(want) = slot_kind(slot) {
+        if kind != want {
+            bail!(
+                "slot '{slot}' on {key} takes a {} model, '{model}' is {}",
+                want.as_str(),
+                kind.as_str()
+            );
+        }
+    }
     if let Some(e) = reg.apps.get_mut(&key) {
         if slot == "active" {
             e.model = model.clone();

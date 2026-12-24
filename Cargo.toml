@@ -2,7 +2,7 @@
 name = "menagerie"
 version = "0.1.0"
 edition = "2021"
-description = "faeOS AI steward — per-app loopback mouths, RAM/VRAM budget"
+description = "faeOS AI steward — per-app loopback mouths, RAM/VRAM budget, including qwen4 integration"
 license = "MIT"
 publish = false
 

@@ -19,6 +19,7 @@ pub struct SpawnSpec {
     pub seed: i64,
     pub backend: String,
     pub mmproj: Option<PathBuf>,
+    pub extra: Vec<String>,
 }
 
 impl SpawnSpec {
@@ -112,11 +113,14 @@ pub fn llama_argv(server: &Path, spec: &SpawnSpec) -> Vec<String> {
         "--seed".into(),
         spec.seed.to_string(),
         "--timeout".into(),
-        "300".into(),
+        std::env::var("PIXIE_LLM_TIMEOUT").unwrap_or_else(|_| "900".into()),
     ];
     if let Some(mm) = &spec.mmproj {
         a.push("--mmproj".into());
         a.push(mm.display().to_string());
+    }
+    for x in &spec.extra {
+        a.push(x.clone());
     }
     a
 }
@@ -178,6 +182,7 @@ mod tests {
             seed: 7,
             backend: "cpu".into(),
             mmproj: None,
+            extra: Vec::new(),
         }
     }
 

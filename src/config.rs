@@ -103,6 +103,8 @@ pub struct AppEntry {
     pub slots: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ngl: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<Vec<String>>,
 }
 
 fn default_ctx() -> u32 {
@@ -287,6 +289,7 @@ mod tests {
                 seed: None,
                 slots: BTreeMap::new(),
                 ngl: None,
+                extra: None,
             },
         );
         Registry {
@@ -345,6 +348,7 @@ mod tests {
                 seed: Some(1),
                 slots: BTreeMap::new(),
                 ngl: None,
+                extra: None,
             },
         );
         assert_eq!(r.resolve_app("qwen").unwrap().0, "pixie");
@@ -402,6 +406,7 @@ mod tests {
                 seed: None,
                 slots: BTreeMap::new(),
                 ngl: None,
+                extra: None,
             },
         );
         migrate_slots(&mut r);

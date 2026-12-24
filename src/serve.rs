@@ -226,6 +226,7 @@ fn start_locked(mouth: &Mouth) -> Result<String> {
         seed: mouth.entry.seed.unwrap_or(1),
         backend: mouth.entry.backend.clone(),
         mmproj,
+        extra: mouth.entry.extra.clone().unwrap_or_default(),
     };
     let argv = backend::llama_argv(&server, &spec);
     rotate_log(&paths::log_file(&mouth.app))?;
@@ -470,6 +471,7 @@ mod tests {
                 seed: None,
                 slots: Default::default(),
                 ngl: None,
+                extra: None,
             },
             model_path: "/nope".into(),
             model_name: "m".into(),
@@ -509,6 +511,7 @@ mod tests {
                 seed: None,
                 slots: BTreeMap::new(),
                 ngl: None,
+                extra: None,
             },
         );
         let reg = Registry {
